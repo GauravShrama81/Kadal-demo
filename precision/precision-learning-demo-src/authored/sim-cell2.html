@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell job lab</title>
+<style>
+:root { --ink:#172B4D; --ink-2:#44546F; --ink-3:#626F86; --line:#DCDFE4; --line-2:#C1C7D0; --panel:#F7F8F9; --accent:#0C66E4; --accent-soft:#E9F2FF; --ok:#1A7550; --ok-bg:#DCFFF1; --warn:#A54800; --warn-bg:#FFF7D6; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Ubuntu,"Helvetica Neue",sans-serif; color:var(--ink); font-size:14px; padding:20px 24px 24px; background:transparent; }
+.tabs { display:inline-flex; border-radius:4px; padding:2px; background:#F1F2F4; }
+.tabs button { border:0; background:none; border-radius:3px; padding:6px 12px; font:inherit; font-size:13px; font-weight:500; color:var(--ink-3); cursor:pointer; display:flex; align-items:center; gap:6px; }
+.tabs button[aria-pressed="true"] { background:#fff; color:var(--ink); box-shadow:0 1px 1px #091E4240, 0 0 1px #091E424F; }
+.tabs .ok[hidden] { display:none; }
+.tabs .ok { width:14px; height:14px; border-radius:50%; background:var(--ok); color:#fff; font-size:10px; display:grid; place-items:center; }
+.job { margin-top:12px; font-size:13.5px; color:var(--ink-2); max-width:70ch; line-height:1.55; min-height:42px; }
+.grid { margin-top:12px; display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:16px; }
+.stage { border:1px solid var(--line); border-radius:6px; background:linear-gradient(#FAFBFC,#F4F5F7); position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:8px 8px 52px; }
+svg.cell { display:block; width:100%; height:auto; }
+.space { position:absolute; left:12px; right:12px; bottom:10px; }
+.space .lbl { display:flex; justify-content:space-between; font-size:11.5px; color:var(--ink-3); margin-bottom:3px; }
+.space .track { height:8px; border-radius:999px; background:#fff; box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; display:flex; }
+.space .track i { display:block; height:100%; transition:width .35s cubic-bezier(.16,1,.3,1); }
+.rows { display:flex; flex-direction:column; gap:6px; }
+.row { display:grid; grid-template-columns:14px 1fr auto; align-items:center; gap:10px; border:1px solid var(--line); border-radius:4px; padding:7px 10px; transition:border-color .2s, background-color .2s; }
+.row.flash { border-color:var(--accent); background:var(--accent-soft); }
+.row .sw { width:12px; height:12px; border-radius:3px; }
+.row b { font-weight:600; font-size:13.5px; }
+.row small { display:block; font-size:12px; color:var(--ink-3); }
+.ctrl { display:flex; align-items:center; gap:6px; }
+.ctrl button { width:26px; height:26px; border-radius:4px; border:1px solid var(--line-2); background:#fff; font-size:15px; line-height:1; cursor:pointer; color:var(--ink); }
+.ctrl button:disabled { opacity:.35; cursor:default; }
+.ctrl .n { min-width:22px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }
+.meters { margin-top:12px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.meter { border:1px solid var(--line); border-radius:4px; padding:8px 10px; }
+.meter span { font-size:12px; color:var(--ink-3); }
+.meter b { display:block; font-size:22px; font-variant-numeric:tabular-nums; transition:color .3s; }
+.meter .bar { height:6px; border-radius:999px; background:#F1F2F4; margin-top:4px; position:relative; }
+.meter .bar i { position:absolute; inset:0 auto 0 0; border-radius:999px; transition:width .45s cubic-bezier(.16,1,.3,1), background-color .3s; }
+.meter .bar u { position:absolute; top:-3px; height:12px; width:2px; background:var(--ink); }
+.notice { margin-top:10px; border-radius:4px; padding:9px 12px; font-size:13px; line-height:1.5; background:var(--accent-soft); transition:background-color .3s, color .3s; }
+.notice.good { background:var(--ok-bg); color:var(--ok); }
+.notice.bad { background:var(--warn-bg); color:var(--warn); }
+.actions { margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.btn { border-radius:3px; padding:7px 12px; font:inherit; font-size:13px; font-weight:500; cursor:pointer; border:0; background:#091E420F; color:var(--ink); }
+.btn.primary { background:var(--accent); color:#fff; }
+.btn.primary:disabled { opacity:.5; cursor:default; }
+.status { font-size:12.5px; color:var(--ink-3); }
+.result { margin-top:10px; border-radius:4px; padding:8px 12px; font-size:13px; font-weight:500; display:none; }
+svg .o { transition:opacity .35s, transform .35s cubic-bezier(.16,1,.3,1); transform-box:fill-box; transform-origin:center; }
+svg .o.off { opacity:0; transform:scale(.4); }
+svg .hb { transition:opacity .4s; }
+@keyframes ship { 0% { transform:translate(0,0); opacity:0; } 15% { opacity:1; } 100% { transform:translate(var(--dx),var(--dy)); opacity:0; } }
+.vesicle { animation:ship 2.4s linear infinite; }
+@media (max-width:640px) { .grid { grid-template-columns:1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<div class="tabs" role="group" aria-label="Which cell">
+  <button data-cell="panc" aria-pressed="true">Pancreas cell <span class="ok" id="ok-panc" hidden>✓</span></button>
+  <button data-cell="rbc" aria-pressed="false">Red blood cell <span class="ok" id="ok-rbc" hidden>✓</span></button>
+</div>
+<p class="job" id="job"></p>
+<div class="grid">
+  <div class="stage">
+    <svg class="cell" id="svg" viewBox="44 22 336 248" role="img" aria-label="Drawing of the cell you are building"></svg>
+    <div class="space"><div class="lbl"><span>Space inside the cell</span><span id="space-txt"></span></div><div class="track" id="space"></div></div>
+  </div>
+  <div>
+    <div class="rows" id="rows"></div>
+    <div class="meters" id="meters"></div>
+  </div>
+</div>
+<p class="notice" id="notice" aria-live="polite"></p>
+<div class="actions"><button class="btn" id="reset">Reset this cell</button><button class="btn primary" id="submit">Check both cells</button><span class="status" id="status"></span></div>
+<div class="result" id="result" role="status"></div>
+<script>
+const ORG = [
+  { key: "nucleus", name: "Nucleus", job: "Holds the DNA instructions", color: "#8270DB", max: 1, size: 5 },
+  { key: "ribo", name: "Ribosomes", job: "Build proteins such as insulin", color: "#0C66E4", max: 8, size: 1 },
+  { key: "er", name: "Rough ER", job: "Folds and moves new proteins", color: "rgb(13,148,136)", max: 4, size: 2 },
+  { key: "golgi", name: "Golgi", job: "Packs proteins and ships them out", color: "rgb(217,119,6)", max: 4, size: 2 },
+  { key: "lyso", name: "Lysosomes", job: "Break down waste", color: "rgb(219,39,119)", max: 3, size: 1 },
+];
+const SPACE = 30;
+const START = { nucleus: 1, ribo: 2, er: 1, golgi: 1, lyso: 1 };
+const state = { cur: "panc", panc: { ...START }, rbc: { ...START } };
+const JOB = {
+  panc: "<b>Job: make and ship insulin.</b> After a meal this pancreas cell must send out at least 80 units of insulin a minute. Each part has a job, and the slowest part sets the pace.",
+  rbc: "<b>Job: carry oxygen.</b> This red blood cell starts as a copy of the pancreas cell. Fill it with hemoglobin so it carries at least 90% of the oxygen it could, and keep it bendy enough to squeeze through tiny blood vessels.",
+};
+const $ = (id) => document.getElementById(id);
+const used = (c) => ORG.reduce((s, o) => s + c[o.key] * o.size, 0);
+function pancOut(c) {
+  if (!c.nucleus) return { insulin: 0, limit: "nucleus" };
+  const steps = { ribo: c.ribo * 12, er: c.er * 22, golgi: c.golgi * 22 };
+  let limit = "ribo"; for (const k of ["er", "golgi"]) if (steps[k] < steps[limit]) limit = k;
+  let insulin = Math.min(100, steps[limit]);
+  if (!c.lyso) insulin = Math.round(insulin * 0.75);
+  return { insulin, limit: !c.lyso && steps[limit] >= 80 ? "lyso" : limit };
+}
+function rbcOut(c) {
+  const free = Math.max(0, SPACE - used(c));
+  return { oxygen: Math.round(free / SPACE * 100), bendy: !c.nucleus };
+}
+function send(type, data) { try { parent.postMessage({ simEvent: type, data: data === undefined ? null : data }, "*"); } catch (e) {} }
+function report() { const p = pancOut(state.panc), r = rbcOut(state.rbc); return { insulin: p.insulin, oxygen: r.oxygen, rbcNucleus: state.rbc.nucleus ? "kept" : "removed", sameParts: ORG.every((o) => state.panc[o.key] === state.rbc[o.key]) ? "yes" : "no" }; }
+
+/* Fixed spots so the drawing changes smoothly instead of reshuffling. */
+const SPOTS = {
+  ribo: [[150,92],[166,84],[182,80],[198,82],[148,186],[164,196],[182,202],[200,200]],
+  er: [[150,108,64],[148,124,74],[150,166,74],[152,150,64]],
+  golgi: [[292,112],[300,132],[304,154],[298,176]],
+  lyso: [[110,150],[248,226],[262,74]],
+};
+function drawCell() {
+  const c = state[state.cur]; const rbc = state.cur === "rbc";
+  const free = Math.max(0, SPACE - used(c));
+  let s = rbc
+    ? `<ellipse cx="210" cy="140" rx="160" ry="110" fill="#FFE9E7" stroke="#E2483D" stroke-width="3"/><ellipse cx="210" cy="140" rx="${c.nucleus ? 0 : 70}" ry="${c.nucleus ? 0 : 42}" fill="#FFD5D1" style="transition:rx .4s, ry .4s"/>`
+    : `<path d="M60 140 C60 60 140 34 216 38 C300 42 366 80 364 146 C362 214 300 252 214 250 C128 248 60 220 60 140Z" fill="#EEF4FF" stroke="#85B8FF" stroke-width="3"/>`;
+  // hemoglobin fills free space in the RBC
+  if (rbc) {
+    const pts = [];
+    for (let y = 52; y <= 228; y += 14) for (let x = 64; x <= 356; x += 14) {
+      const cx = x + ((y / 14) % 2) * 7;
+      if (((cx - 210) ** 2) / (148 ** 2) + ((y - 140) ** 2) / (98 ** 2) < 1) pts.push([cx, y, (Math.sin(cx * 12.9898 + y * 78.233) * 43758.5453) % 1]);
+    }
+    pts.sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]));
+    const n = Math.round(free / SPACE * pts.length);
+    pts.forEach(([cx, y], k) => { s += `<circle class="hb" cx="${cx}" cy="${y}" r="4.2" fill="#E2483D" opacity="${k < n ? 0.85 : 0}"/>`; });
+  }
+  s += `<g class="o ${c.nucleus ? "" : "off"}"><circle cx="210" cy="140" r="38" fill="#E5DFFC" stroke="#8270DB" stroke-width="2.5"/><circle cx="218" cy="132" r="10" fill="#C7BBF5"/><text x="210" y="190" text-anchor="middle" font-size="11" fill="#5E4DB2" font-weight="600">nucleus</text></g>`;
+  SPOTS.er.forEach(([x, y, w], i) => { s += `<path class="o ${i < c.er ? "" : "off"}" d="M${x} ${y} q${w / 4} -10 ${w / 2} 0 t${w / 2} 0" fill="none" stroke="rgb(13,148,136)" stroke-width="6.5" stroke-linecap="round"/>`; });
+  SPOTS.ribo.forEach(([x, y], i) => { s += `<circle class="o ${i < c.ribo ? "" : "off"}" cx="${x}" cy="${y}" r="6" fill="#0C66E4"/>`; });
+  SPOTS.golgi.forEach(([x, y], i) => { s += `<path class="o ${i < c.golgi ? "" : "off"}" d="M${x - 18} ${y} q18 -9 36 0" fill="none" stroke="rgb(217,119,6)" stroke-width="7" stroke-linecap="round"/>`; });
+  SPOTS.lyso.forEach(([x, y], i) => { s += `<circle class="o ${i < c.lyso ? "" : "off"}" cx="${x}" cy="${y}" r="11" fill="#FCE7F3" stroke="rgb(219,39,119)" stroke-width="2.5"/>`; });
+  if (!rbc) {
+    const out = pancOut(c).insulin;
+    const n = Math.round(out / 25);
+    for (let i = 0; i < n; i++) s += `<circle class="vesicle" cx="320" cy="${118 + i * 16}" r="5" fill="rgb(217,119,6)" style="--dx:60px;--dy:${-20 + i * 12}px;animation-delay:${i * 0.6}s"/>`;
+    s += `<text x="370" y="36" font-size="11.5" fill="#626F86" text-anchor="end">${out ? "insulin shipped out →" : "nothing shipped yet"}</text>`;
+  } else if (c.nucleus) {
+    s += `<text x="210" y="266" text-anchor="middle" font-size="11.5" fill="#A54800" font-weight="600">Too stiff to squeeze through tiny vessels</text>`;
+  }
+  $("svg").innerHTML = s;
+  $("space").innerHTML = ORG.map((o) => `<i style="width:${c[o.key] * o.size / SPACE * 100}%;background:${o.color}"></i>`).join("") + (rbc ? `<i style="width:${free / SPACE * 100}%;background:#E2483D;opacity:.55"></i>` : "");
+  $("space-txt").textContent = rbc ? `${free} of ${SPACE} free for hemoglobin` : `${used(c)} of ${SPACE} used`;
+}
+function draw(flash) {
+  const c = state[state.cur]; const rbc = state.cur === "rbc";
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cell === state.cur));
+  $("job").innerHTML = JOB[state.cur];
+  $("rows").innerHTML = ORG.map((o) => `<div class="row ${flash === o.key ? "flash" : ""}"><span class="sw" style="background:${o.color}"></span><span><b>${o.name}</b><small>${o.job}</small></span>
+    <span class="ctrl"><button data-k="${o.key}" data-d="-1" aria-label="Fewer ${o.name}" ${c[o.key] === 0 ? "disabled" : ""}>−</button><span class="n">${c[o.key]}</span><button data-k="${o.key}" data-d="1" aria-label="More ${o.name}" ${c[o.key] >= o.max || used(c) + o.size > SPACE ? "disabled" : ""}>+</button></span></div>`).join("");
+  const p = pancOut(state.panc), r = rbcOut(state.rbc);
+  const meter = (label, v, goal, unit) => `<div class="meter"><span>${label}</span><b style="color:${v >= goal ? "var(--ok)" : ""}">${v}${unit}</b><div class="bar"><i style="width:${v}%;background:${v >= goal ? "var(--ok)" : "var(--accent)"}"></i><u style="left:${goal}%" title="Goal"></u></div></div>`;
+  $("meters").innerHTML = rbc
+    ? meter("Oxygen carried", r.oxygen, 90, "%") + `<div class="meter"><span>Squeezes through vessels</span><b style="color:${r.bendy ? "var(--ok)" : "var(--warn)"}">${r.bendy ? "Yes" : "No"}</b><div class="bar"><i style="width:${r.bendy ? 100 : 20}%;background:${r.bendy ? "var(--ok)" : "var(--warn)"}"></i></div></div>`
+    : meter("Insulin shipped a minute", p.insulin, 80, "") + `<div class="meter"><span>Slowest step</span><b style="font-size:17px;padding:4px 0 3px;color:${p.insulin >= 80 ? "var(--ok)" : "var(--warn)"}">${p.insulin >= 80 ? "None: on target" : { nucleus: "No instructions", ribo: "Ribosomes", er: "Rough ER", golgi: "Golgi", lyso: "Waste build-up" }[p.limit]}</b><div class="bar"><i style="width:${used(c) / SPACE * 100}%;background:var(--ink-3)"></i></div></div>`;
+  let n, tone = "";
+  if (!rbc) {
+    const why = { nucleus: "No nucleus, no instructions: the ribosomes don’t know what to build.", ribo: "Ribosomes are the slowest step: not enough protein is being built.", er: "Rough ER is the bottleneck: new insulin waits to be folded and moved.", golgi: "Golgi is the bottleneck: insulin piles up waiting to be packed and shipped.", lyso: "Waste is building up with no lysosomes, so the whole cell slows down." };
+    if (p.insulin >= 80) { n = "This cell is staffed for its job: lots of ribosomes, ER and Golgi to make and ship insulin."; tone = "good"; }
+    else n = why[p.limit];
+  } else {
+    const same = ORG.every((o) => state.panc[o.key] === state.rbc[o.key]);
+    if (r.oxygen >= 90 && r.bendy) { n = "Streamlined: no nucleus or protein factory, so nearly all the space carries oxygen."; tone = "good"; }
+    else if (same) { n = "Same parts as the pancreas cell, but a very different job. Does it need all of them?"; tone = "bad"; }
+    else if (state.rbc.nucleus) { n = "The nucleus takes a big share of the space and makes the cell stiff. Mature red blood cells drop it."; }
+    else n = `Getting there: ${r.oxygen}% of its oxygen. Every part you remove frees space for hemoglobin.`;
+  }
+  $("notice").textContent = n; $("notice").className = "notice " + tone;
+  $("ok-panc").hidden = p.insulin < 80; $("ok-rbc").hidden = !(r.oxygen >= 90 && r.bendy);
+  const both = p.insulin >= 80 && r.oxygen >= 90;
+  $("status").textContent = both ? "Both cells meet their goal." : `${(p.insulin >= 80) + (r.oxygen >= 90)} of 2 cells meet their goal`;
+  drawCell();
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.cell) { state.cur = t.dataset.cell; $("result").style.display = "none"; draw(); send("interaction"); return; }
+  if (t.dataset.k) { const c = state[state.cur]; c[t.dataset.k] = Math.max(0, c[t.dataset.k] + Number(t.dataset.d)); $("result").style.display = "none"; draw(t.dataset.k); send("interaction"); setTimeout(() => document.querySelector(".row.flash")?.classList.remove("flash"), 350); }
+});
+$("reset").addEventListener("click", () => { state[state.cur] = { ...START }; draw(); });
+$("submit").addEventListener("click", () => send("submit", report()));
+window.addEventListener("message", (e) => {
+  const r = e.data && e.data.simResult; if (!r) return;
+  const el = $("result"); el.style.display = "block";
+  el.style.background = r.correct ? "var(--ok-bg)" : "var(--warn-bg)"; el.style.color = r.correct ? "var(--ok)" : "var(--warn)";
+  el.textContent = r.feedback;
+});
+function sendHeight() { try { parent.postMessage({ simHeight: Math.ceil(document.documentElement.scrollHeight) }, "*"); } catch (e) {} }
+new ResizeObserver(sendHeight).observe(document.body);
+draw();
+</script>
+</body>
+</html>
